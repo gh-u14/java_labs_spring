@@ -30,7 +30,7 @@ class MySecondTestSpringBootApplicationTests {
 								{
 								  "uid": "12345",
 								  "operationUid": "op-001",
-								  "systemTime": "2026-09-26T09:10:00"
+								  "systemTime": "2026-09-26T09:10:00.000"
 								}
 								"""))
 				.andExpect(status().isOk())
@@ -62,7 +62,7 @@ class MySecondTestSpringBootApplicationTests {
 								{
 								  "uid": "123456789012345678901234567890123",
 								  "operationUid": "123456789012345678901234567890123",
-								  "systemTime": "2026-09-26T09:10:00"
+								  "systemTime": "2026-09-26T09:10:00.000"
 								}
 								"""))
 				.andExpect(status().isBadRequest())
@@ -78,7 +78,7 @@ class MySecondTestSpringBootApplicationTests {
 								{
 								  "uid": "123",
 								  "operationUid": "op-001",
-								  "systemTime": "2026-09-26T09:10:00"
+								  "systemTime": "2026-09-26T09:10:00.000"
 								}
 								"""))
 				.andExpect(status().isBadRequest())

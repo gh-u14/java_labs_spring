@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ru.narseev.MySecondTestSpringBoot.exception.UnsupportedCodeException;
 import ru.narseev.MySecondTestSpringBoot.model.*;
 import ru.narseev.MySecondTestSpringBoot.exception.ValidationFailedException;
+import ru.narseev.MySecondTestSpringBoot.service.ModifyRequestService;
 import ru.narseev.MySecondTestSpringBoot.service.ModifyResponseService;
 import ru.narseev.MySecondTestSpringBoot.service.ValidationService;
 
@@ -28,17 +29,24 @@ public class MyController {
 
     private final ModifyResponseService modifyResponseService;
 
+    private final ModifyRequestService modifyRequestService;
+
     @Autowired
     public MyController(ValidationService validationService,
-        @Qualifier("ModifySystemTimeResponseService") ModifyResponseService modifyResponseService) {
+                        @Qualifier("ModifySystemTimeResponseService")
+                        ModifyResponseService modifyResponseService,
+                        @Qualifier("ModifySourceRequestService")
+                        ModifyRequestService modifyRequestService) {
         this.validationService = validationService;
         this.modifyResponseService = modifyResponseService;
+        this.modifyRequestService = modifyRequestService;
     }
 
     @PostMapping(value = "/feedback")
     public ResponseEntity<Response> feedback(@Valid @RequestBody Request request,
                                              BindingResult bindingResult) {
 
+        request.setSystemTime(DateTimeUtil.getCustomDateFormat().format(new Date()));
         log.info("Входящий request: {}", request);
 
         Response response = Response.builder()
@@ -81,6 +89,7 @@ public class MyController {
         }
 
         Response modifiedResponse = modifyResponseService.modify(response);
+        modifyRequestService.modify(request);
         log.info("Итоговый response: {}", modifiedResponse);
 
         return new ResponseEntity<>(modifiedResponse, HttpStatus.OK);
