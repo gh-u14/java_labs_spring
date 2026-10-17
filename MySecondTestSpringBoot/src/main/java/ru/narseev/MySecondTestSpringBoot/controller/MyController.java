@@ -1,7 +1,6 @@
 package ru.narseev.MySecondTestSpringBoot.controller;
 
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import ru.narseev.MySecondTestSpringBoot.exception.UnsupportedCodeException;
 import ru.narseev.MySecondTestSpringBoot.model.*;
 import ru.narseev.MySecondTestSpringBoot.exception.ValidationFailedException;
+import ru.narseev.MySecondTestSpringBoot.service.AnnualBonusService;
 import ru.narseev.MySecondTestSpringBoot.service.ModifyRequestService;
 import ru.narseev.MySecondTestSpringBoot.service.ModifyResponseService;
 import ru.narseev.MySecondTestSpringBoot.service.ValidationService;
@@ -31,67 +31,90 @@ public class MyController {
 
     private final ModifyRequestService modifyRequestService;
 
-    @Autowired
+    private final AnnualBonusService annualBonusService;
+
     public MyController(ValidationService validationService,
                         @Qualifier("ModifySystemTimeResponseService")
                         ModifyResponseService modifyResponseService,
                         @Qualifier("ModifySourceRequestService")
-                        ModifyRequestService modifyRequestService) {
+                        ModifyRequestService modifyRequestService,
+                        AnnualBonusService annualBonusService) {
         this.validationService = validationService;
         this.modifyResponseService = modifyResponseService;
         this.modifyRequestService = modifyRequestService;
+        this.annualBonusService = annualBonusService;
     }
 
     @PostMapping(value = "/feedback")
     public ResponseEntity<Response> feedback(@Valid @RequestBody Request request,
                                              BindingResult bindingResult) {
 
-        request.setSystemTime(DateTimeUtil.getCustomDateFormat().format(new Date()));
+        String systemTime = DateTimeUtil.getCustomDateFormat().format(new Date());
+        request.setSystemTime(systemTime);
         log.info("Входящий request: {}", request);
 
-        Response response = Response.builder()
-                .uid(request.getUid())
-                .operationUid(request.getOperationUid())
-                .systemTime(DateTimeUtil.getCustomDateFormat().format(new Date()))
-                .code(Codes.SUCCESS)
-                .errorCode(ErrorCodes.EMPTY)
-                .errorMessage(ErrorMessages.EMPTY)
-                .build();
+        Response response = successResponse(request, systemTime);
         log.info("Сформирован initial response: {}", response);
 
         try {
             validationService.isValid(bindingResult);
             if ("123".equals(request.getUid())) {
-                log.error("Неподдерживаемый uid в request: {}", request.getUid());
                 throw new UnsupportedCodeException("Unsupported uid: " + request.getUid());
             }
         } catch (ValidationFailedException e) {
-            log.error("Ошибка валидации: {}", e.getMessage());
-            response.setCode(Codes.FAILED);
-            response.setErrorCode(ErrorCodes.VALIDATION_EXCEPTION);
-            response.setErrorMessage(ErrorMessages.VALIDATION);
-            log.info("Изменен response после ValidationFailedException: {}", response);
-            return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+            return failed(response, ErrorCodes.VALIDATION_EXCEPTION, ErrorMessages.VALIDATION,
+                    HttpStatus.BAD_REQUEST, "Ошибка валидации: " + e.getMessage());
         } catch (UnsupportedCodeException e) {
-            log.error("UnsupportedCodeException: {}", e.getMessage());
-            response.setCode(Codes.FAILED);
-            response.setErrorCode(ErrorCodes.UNSUPPORTED_EXCEPTION);
-            response.setErrorMessage(ErrorMessages.UNSUPPORTED);
-            log.info("Изменен response после UnsupportedCodeException: {}", response);
-            return new ResponseEntity<>(response, HttpStatus.BAD_REQUEST);
+            return failed(response, ErrorCodes.UNSUPPORTED_EXCEPTION, ErrorMessages.UNSUPPORTED,
+                    HttpStatus.BAD_REQUEST, "UnsupportedCodeException: " + e.getMessage());
         } catch (Exception e) {
-            log.error("Непредвиденная ошибка: {}", e.getMessage());
-            response.setCode(Codes.FAILED);
-            response.setErrorCode(ErrorCodes.UNKNOWN_EXCEPTION);
-            response.setErrorMessage(ErrorMessages.UNKNOWN);
-            log.info("Изменен response после Exception: {}", response);
-            return new ResponseEntity<>(response, HttpStatus.INTERNAL_SERVER_ERROR);
+            return failed(response, ErrorCodes.UNKNOWN_EXCEPTION, ErrorMessages.UNKNOWN,
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Непредвиденная ошибка: " + e.getMessage());
         }
 
+        double annualBonus = annualBonusService.calculate(
+                request.getPosition(),
+                request.getSalary(),
+                request.getBonus(),
+                request.getWorkDays()
+        );
+        double quarterlyBonus = annualBonusService.calculateQuarterlyBonus(
+                request.getPosition(),
+                request.getSalary(),
+                request.getBonus(),
+                request.getWorkDays()
+        );
+        annualBonus = annualBonus + quarterlyBonus;
+
         Response modifiedResponse = modifyResponseService.modify(response);
+        modifiedResponse.setAnnualBonus(annualBonus);
         modifyRequestService.modify(request);
         log.info("Итоговый response: {}", modifiedResponse);
 
         return new ResponseEntity<>(modifiedResponse, HttpStatus.OK);
+    }
+
+    private Response successResponse(Request request, String systemTime) {
+        return Response.builder()
+                .uid(request.getUid())
+                .operationUid(request.getOperationUid())
+                .systemTime(systemTime)
+                .code(Codes.SUCCESS)
+                .errorCode(ErrorCodes.EMPTY)
+                .errorMessage(ErrorMessages.EMPTY)
+                .build();
+    }
+
+    private ResponseEntity<Response> failed(Response response,
+                                            ErrorCodes errorCode,
+                                            ErrorMessages errorMessage,
+                                            HttpStatus status,
+                                            String logMessage) {
+        log.error(logMessage);
+        response.setCode(Codes.FAILED);
+        response.setErrorCode(errorCode);
+        response.setErrorMessage(errorMessage);
+        log.info("Изменен response: {}", response);
+        return new ResponseEntity<>(response, status);
     }
 }
